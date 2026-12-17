@@ -12,6 +12,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  LabelList,
   Legend,
   Line,
   LineChart,
@@ -28,7 +29,6 @@ import {
   StatusBadge,
 } from '../components/Badge';
 import { useAegis } from '../state/AegisContext';
-import { ChangeCategory } from '../types/aegis';
 
 export function CommandCenterView() {
   const {
@@ -44,20 +44,62 @@ export function CommandCenterView() {
   } = useAegis();
 
   const categoryStats = useMemo(() => {
-    const categories: ChangeCategory[] = ['Infra', 'DB Migration', 'Config', 'App Code'];
-    return categories
-      .map((cat) => {
-        const memCount = episodicMemories.filter((m) => m.changeType === cat).length;
+    const isIssueDeploy = (outcome: string) =>
+      outcome === 'Outage' || outcome === 'Degraded' || outcome === 'Prevented';
+
+    const specs: Array<{
+      category: string;
+      matchMem: (m: (typeof episodicMemories)[number]) => boolean;
+      matchDep: (d: (typeof deployments)[number]) => boolean;
+    }> = [
+      {
+        category: 'Infra',
+        matchMem: (m) => m.changeType === 'Infra',
+        matchDep: (d) => d.changeType === 'Infra',
+      },
+      {
+        category: 'DB Migration',
+        matchMem: (m) => m.changeType === 'DB Migration',
+        matchDep: (d) => d.changeType === 'DB Migration',
+      },
+      {
+        category: 'Configuration Changes',
+        matchMem: (m) => m.changeType === 'Config',
+        matchDep: (d) => d.changeType === 'Config',
+      },
+      {
+        category: 'API Changes',
+        matchMem: (m) =>
+          /api|gateway|order events|checkout/i.test(m.service) ||
+          /timeout|retry|gateway|routes|avro|endpoint/i.test(`${m.title} ${m.keywords.join(' ')}`),
+        matchDep: (d) =>
+          /api|gateway|order events/i.test(d.targetService) ||
+          /gateway|timeout|api|avro/i.test(d.diffSummary),
+      },
+      {
+        category: 'Authentication Changes',
+        matchMem: (m) =>
+          /auth|key vault/i.test(m.service) ||
+          /auth|jwt|session|signing|key vault|oauth|rbac/i.test(`${m.title} ${m.keywords.join(' ')}`),
+        matchDep: (d) =>
+          /auth|key vault/i.test(d.targetService) ||
+          /session|jwt|key vault|auth/i.test(d.diffSummary),
+      },
+    ];
+
+    return specs
+      .map((spec) => {
+        const memCount = episodicMemories.filter(spec.matchMem).length;
         const depIssues = deployments.filter(
-          (d) => d.changeType === cat && (d.actualOutcome === 'Outage' || d.actualOutcome === 'Degraded' || d.actualOutcome === 'Prevented')
+          (d) => spec.matchDep(d) && isIssueDeploy(d.actualOutcome)
         ).length;
+        const matchedDeps = deployments.filter(spec.matchDep);
         const avgRisk = Math.round(
-          deployments
-            .filter((d) => d.changeType === cat)
-            .reduce((sum, d, _, arr) => sum + d.predictedRisk / arr.length, 0) || 0
+          matchedDeps.reduce((sum, d) => sum + d.predictedRisk, 0) /
+            Math.max(matchedDeps.length, 1)
         );
         return {
-          category: cat,
+          category: spec.category,
           incidents: memCount + depIssues,
           avgRisk,
         };
@@ -194,25 +236,30 @@ export function CommandCenterView() {
           <div className="flex items-start justify-between mb-4">
             <div>
               <h2 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center">
-                Failure Rate vs. Risk Score Accuracy Over Time
-                <InfoTooltip text="Demonstrates closed-loop learning: as persistent episodic and procedural memories accumulate, production failure rate drops and prediction precision climbs." />
+                Deployment Reliability & Prediction Accuracy
+                <InfoTooltip text="Demonstrates closed-loop learning across deployment dates and IDs: as persistent memory grows, deployment failure rate drops while risk prediction accuracy rises." />
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Agent precision improves monotonically as the Memory Vault expands
+                Risk prediction accuracy vs. production failure rate by deployment milestone
               </p>
             </div>
             <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
               Closed-Loop Active
             </span>
           </div>
-          <div className="h-64 w-full">
+          <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={accuracyTrend} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
+              <LineChart data={accuracyTrend} margin={{ top: 20, right: 18, left: -10, bottom: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
-                <XAxis dataKey="week" tick={{ fontSize: 11, fill: tickColor }} />
+                <XAxis
+                  dataKey="week"
+                  interval={0}
+                  tick={{ fontSize: 10, fill: tickColor }}
+                  tickMargin={8}
+                />
                 <YAxis
                   yAxisId="left"
-                  domain={[50, 100]}
+                  domain={[55, 105]}
                   tick={{ fontSize: 11, fill: tickColor }}
                   unit="%"
                 />
@@ -224,6 +271,7 @@ export function CommandCenterView() {
                   unit="%"
                 />
                 <Tooltip
+                  formatter={(value: number, name: string) => [`${value}%`, name]}
                   contentStyle={{
                     backgroundColor: theme === 'dark' ? '#0B0F19' : '#FFFFFF',
                     borderColor: gridColor,
@@ -231,25 +279,41 @@ export function CommandCenterView() {
                     fontSize: 12,
                   }}
                 />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
+                <Legend wrapperStyle={{ fontSize: 11, paddingTop: 6 }} />
                 <Line
                   yAxisId="left"
                   type="monotone"
                   dataKey="predictionPrecisionPct"
-                  name="Prediction Precision (%)"
+                  name="Agent Prediction Accuracy (%)"
                   stroke="#3B82F6"
                   strokeWidth={2.5}
-                  dot={{ r: 3.5 }}
-                />
+                  dot={{ r: 4, fill: '#3B82F6' }}
+                >
+                  <LabelList
+                    dataKey="predictionPrecisionPct"
+                    position="top"
+                    offset={8}
+                    formatter={(v: number) => `${v}%`}
+                    style={{ fontSize: 10, fontFamily: 'JetBrains Mono, monospace', fill: '#3B82F6', fontWeight: 600 }}
+                  />
+                </Line>
                 <Line
                   yAxisId="right"
                   type="monotone"
                   dataKey="failureRatePct"
-                  name="Prod Failure Rate (%)"
+                  name="Deployment Failure Rate (%)"
                   stroke="#EF4444"
                   strokeWidth={2.2}
-                  dot={{ r: 3.5 }}
-                />
+                  dot={{ r: 4, fill: '#EF4444' }}
+                >
+                  <LabelList
+                    dataKey="failureRatePct"
+                    position="top"
+                    offset={8}
+                    formatter={(v: number) => `${v}%`}
+                    style={{ fontSize: 10, fontFamily: 'JetBrains Mono, monospace', fill: '#EF4444', fontWeight: 600 }}
+                  />
+                </Line>
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -260,30 +324,31 @@ export function CommandCenterView() {
             <div>
               <h2 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center">
                 Top Risk-Inducing Change Categories
-                <InfoTooltip text="Aggregates historical episodic incidents and prevented/degraded deployments by pipeline change category." />
+                <InfoTooltip text="Aggregates historical episodic incidents and prevented/degraded deployments across Infra, DB Migration, API, Authentication, and Configuration changes." />
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Downstream incident correlation & mean predicted risk by change type
+                Linked production incidents &amp; blocked rollouts by change category
               </p>
             </div>
             <span className="font-mono text-[11px] text-slate-400">Live Vault Telemetry</span>
           </div>
-          <div className="h-64 w-full">
+          <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={categoryStats}
                 layout="vertical"
-                margin={{ top: 4, right: 20, left: 20, bottom: 0 }}
+                margin={{ top: 6, right: 32, left: 8, bottom: 0 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke={gridColor} horizontal={false} />
-                <XAxis type="number" tick={{ fontSize: 11, fill: tickColor }} />
+                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: tickColor }} />
                 <YAxis
                   type="category"
                   dataKey="category"
-                  width={95}
+                  width={150}
                   tick={{ fontSize: 11, fill: tickColor }}
                 />
                 <Tooltip
+                  formatter={(value: number) => [`${value} incidents/blocks`, 'Linked Incidents & Blocks']}
                   contentStyle={{
                     backgroundColor: theme === 'dark' ? '#0B0F19' : '#FFFFFF',
                     borderColor: gridColor,
@@ -298,20 +363,16 @@ export function CommandCenterView() {
                   radius={[0, 4, 4, 0]}
                   barSize={18}
                 >
-                  {categoryStats.map((entry, i) => (
-                    <Cell
-                      key={entry.category}
-                      fill={
-                        i === 0
-                          ? '#EF4444'
-                          : i === 1
-                            ? '#F59E0B'
-                            : i === 2
-                              ? '#3B82F6'
-                              : '#10B981'
-                      }
-                    />
-                  ))}
+                  <LabelList
+                    dataKey="incidents"
+                    position="right"
+                    offset={6}
+                    style={{ fontSize: 11, fontFamily: 'JetBrains Mono, monospace', fill: tickColor, fontWeight: 600 }}
+                  />
+                  {categoryStats.map((entry, i) => {
+                    const palette = ['#EF4444', '#F59E0B', '#3B82F6', '#0EA5E9', '#10B981'];
+                    return <Cell key={entry.category} fill={palette[i % palette.length]} />;
+                  })}
                 </Bar>
               </BarChart>
             </ResponsiveContainer>

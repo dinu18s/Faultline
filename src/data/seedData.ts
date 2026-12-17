@@ -1428,12 +1428,12 @@ export const INITIAL_AUDIT_LOGS: AuditLogEntry[] = [
 ];
 
 export const BASE_ACCURACY_TREND: AccuracyTrendPoint[] = [
-  { week: 'W1 (Sep)', memoryCount: 2, failureRatePct: 14.2, predictionPrecisionPct: 68, outagesPrevented: 0 },
-  { week: 'W2 (Oct)', memoryCount: 4, failureRatePct: 11.8, predictionPrecisionPct: 74, outagesPrevented: 1 },
-  { week: 'W3 (Oct)', memoryCount: 6, failureRatePct: 9.4, predictionPrecisionPct: 81, outagesPrevented: 2 },
-  { week: 'W4 (Nov)', memoryCount: 9, failureRatePct: 6.7, predictionPrecisionPct: 86, outagesPrevented: 3 },
-  { week: 'W5 (Nov)', memoryCount: 12, failureRatePct: 4.3, predictionPrecisionPct: 91, outagesPrevented: 5 },
-  { week: 'W6 (Dec)', memoryCount: 15, failureRatePct: 2.1, predictionPrecisionPct: 94.6, outagesPrevented: 7 },
+  { week: 'Sep 15 · #1002', memoryCount: 2, failureRatePct: 14.2, predictionPrecisionPct: 68, outagesPrevented: 0 },
+  { week: 'Oct 04 · #1012', memoryCount: 4, failureRatePct: 11.8, predictionPrecisionPct: 74, outagesPrevented: 1 },
+  { week: 'Oct 17 · #1018', memoryCount: 6, failureRatePct: 9.4, predictionPrecisionPct: 81, outagesPrevented: 2 },
+  { week: 'Oct 29 · #1024', memoryCount: 9, failureRatePct: 6.7, predictionPrecisionPct: 86, outagesPrevented: 3 },
+  { week: 'Nov 19 · #1036', memoryCount: 12, failureRatePct: 4.3, predictionPrecisionPct: 91, outagesPrevented: 5 },
+  { week: 'Dec 17 · #1048', memoryCount: 15, failureRatePct: 2.1, predictionPrecisionPct: 94.6, outagesPrevented: 7 },
 ];
 
 export const GITHUB_WORKFLOW_YAML = `name: AegisDeploy Pre-Flight Risk Gate
